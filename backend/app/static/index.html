@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Analysis Agent</title>
+<style>
+  /* White page, black text, soft pastel panels. Always light. System fonts only: nothing is fetched from the internet. */
+  :root {
+    color-scheme: light;
+    --paper: #ffffff; --sheet: #ffffff; --tint: #f3f3f6; --rule: #e2e2e8; --rule-soft: #eeeef2;
+    --ink: #111111; --ink-2: #1c1c1c; --muted: #4a4a4a;
+    /* pastels: backgrounds only, text on them stays black */
+    --mint: #dcf3e7; --mint-2: #bfe7d2; --sky: #eaf3fd; --peach: #fff0e3; --lilac: #f1ecfc;
+    --butter: #fff7d6; --rose: #fde7e9;
+    --green: #111111; --green-ink: #111111; --green-soft: var(--mint); --focus: #3f9a72;
+    --red: #111111;
+    --grid: #ececf1; --axis: #b9b9c3;
+    --s1: #5fb88f; --s2: #7a9fe0; --s3: #f0a35e; --s4: #e283b0; --s5: #a6bf4a;
+    --good: #5fb88f; --warning: #f2c14e; --critical: #e8837a;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body { margin: 0; color: var(--ink); font: 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--green-soft); }
+  button, select, textarea, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .45; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  a { color: var(--green); }
+  code { font-family: var(--mono); font-size: .86em; background: var(--tint); padding: 0 .3em; border-radius: 2px; }
+  [hidden] { display: none !important; }
+
+  /* masthead */
+  .mast { border-bottom: 1px solid var(--mint-2); background: var(--mint); position: sticky; top: 0; z-index: 10; }
+  .mast-in { max-width: 1240px; margin: 0 auto; padding: 14px 28px 10px; display: flex; flex-wrap: wrap;
+             align-items: flex-end; gap: 8px 28px; }
+  .brand { flex: 1; min-width: 240px; }
+  .word { font: 600 24px/1.1 var(--serif); letter-spacing: -.01em; }
+  .word i { font-weight: 400; color: var(--green); }
+  .dateline { font-size: 12.5px; color: var(--muted); letter-spacing: .02em; margin-top: 3px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 14px; }
+  .controls label { color: var(--muted); }
+  .controls select { border: 0; border-bottom: 1px solid var(--ink-2); background: transparent; padding: 2px;
+                     color: var(--ink); max-width: 100%; }
+  .seg { display: inline-flex; border: 1px solid var(--mint-2); border-radius: 6px; overflow: hidden; background: var(--paper); }
+  .seg button { border: 0; background: transparent; padding: 3px 12px; font-size: 13px; color: var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--mint-2); color: var(--ink); font-weight: 600; }
+  .linkbtn { border: 0; background: none; padding: 0; color: var(--green); text-decoration: underline;
+             text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .health { font-size: 12.5px; color: var(--muted); width: 100%; display: flex; gap: 6px; align-items: center; }
+  .sq { display: inline-block; width: 8px; height: 8px; flex: none; }
+
+  /* two columns: the conversation, and the data on your desk */
+  .desk { max-width: 1240px; margin: 0 auto; padding: 0 28px; display: grid;
+          grid-template-columns: minmax(0, 1fr) 330px; gap: 0 56px; }
+  .col { display: flex; flex-direction: column; min-height: calc(100vh - 96px); min-width: 0; }
+  main { flex: 1; padding: 36px 0 24px; max-width: 760px; width: 100%; }
+  aside { padding: 28px 0 40px; font-size: 14.5px; min-width: 0; }
+  aside .sticky { background: var(--sky); border-radius: 10px; padding: 20px 18px !important; }
+  aside .sticky { position: sticky; top: 112px; max-height: calc(100vh - 124px); overflow-y: auto; padding-right: 6px; }
+  @media (max-width: 960px) {
+    .desk { grid-template-columns: 1fr; padding: 0 18px; }
+    aside { padding: 20px 0 40px; }
+    main { padding-top: 24px; }
+    aside .sticky { position: static; max-height: none; overflow: visible; padding-right: 0; }
+    .mast { position: static; }
+    .mast-in { padding: 12px 18px 10px; }
+    .col { min-height: 0; }
+    .welcome h1 { font-size: 32px; }
+  }
+
+  /* welcome */
+  .kicker { font: italic 17px var(--serif); color: var(--green); margin: 0 0 4px; }
+  .welcome h1 { font: 500 40px/1.12 var(--serif); letter-spacing: -.015em; margin: 0 0 14px; max-width: 18ch; }
+  .lede { font-size: 17px; color: var(--ink-2); max-width: 56ch; margin: 0 0 30px; }
+  .group { margin: 0 0 26px; }
+  .group h2 { font: 600 12px var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--muted);
+              margin: 0 0 4px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+  .group h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  ol.prompts { list-style: none; margin: 0; padding: 0; counter-reset: q; }
+  ol.prompts li { counter-increment: q; border-bottom: 1px solid var(--rule-soft); }
+  ol.prompts button { display: flex; gap: 14px; width: 100%; text-align: left; border: 0; background: none;
+                      padding: 9px 8px; border-radius: 4px; font: 17px/1.4 var(--serif); color: var(--ink); }
+  ol.prompts button::before { content: counter(q, decimal-leading-zero); font: 12px/2 var(--mono); color: var(--muted); }
+  ol.prompts button::after { content: "→"; margin-left: auto; padding-left: 12px; color: var(--green); font-family: var(--sans); opacity: 0; }
+  ol.prompts button:hover { background: var(--butter); }
+  ol.prompts button:hover::after { opacity: 1; }
+
+  /* a question and its answer */
+  .turn { padding: 6px 0 30px; margin-bottom: 30px; border-bottom: 1px solid var(--rule); }
+  .q { font: 500 26px/1.25 var(--serif); letter-spacing: -.01em; margin: 0 0 14px; white-space: pre-wrap; }
+  .q::before { content: "You asked"; display: block; font: 600 11.5px var(--sans); letter-spacing: .09em;
+               text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  details.work { margin: 0 0 18px; font-size: 14px; }
+  details.work > summary { color: var(--muted); cursor: pointer; list-style: none; font-size: 13px; }
+  details.work > summary::-webkit-details-marker { display: none; }
+  details.work > summary::before { content: "+ "; font-family: var(--mono); }
+  details.work[open] > summary::before { content: "− "; }
+  .steps { margin: 8px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--rule); }
+  .narr { font: italic 15px var(--serif); color: var(--ink-2); margin: 6px 0; white-space: pre-wrap; }
+  details.step { margin: 5px 0; }
+  details.step > summary { cursor: pointer; color: var(--ink-2); list-style: none; }
+  details.step > summary::-webkit-details-marker { display: none; }
+  details.step .n { font: 12px var(--mono); color: var(--muted); margin-right: 10px; }
+  details.step .res { color: var(--muted); }
+  details.step.err > summary { background: var(--rose); border-radius: 3px; padding: 0 4px; }
+  .live { font-size: 14px; color: var(--green); margin: 4px 0 14px; }
+  .live::after { content: "…"; animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  pre { font: 12.5px/1.5 var(--mono); background: var(--sheet); border: 1px solid var(--rule-soft); border-radius: 3px;
+        padding: 10px 12px; overflow-x: auto; white-space: pre-wrap; margin: 6px 0; }
+  .err-text { background: var(--rose); font-size: 14px; margin: 6px 0; padding: 6px 10px; border-radius: 4px; }
+  .err-text b { font-weight: 600; }
+
+  .figures { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 18px; }
+  .fig { padding: 12px 18px; background: var(--lilac); border-radius: 8px; min-width: 140px; }
+  .fig .v { font: 500 36px/1.1 var(--serif); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.01em; }
+  .fig .l { font-size: 13.5px; color: var(--muted); margin-top: 4px; }
+  .fig .warn { font-size: 12.5px; background: var(--rose); padding: 2px 6px; border-radius: 3px; max-width: 22ch; margin-top: 2px; }
+  .prose p { margin: 0 0 12px; font-size: 17px; line-height: 1.6; max-width: 64ch; }
+  .prose h3 { font: 600 19px/1.3 var(--serif); margin: 22px 0 8px; }
+  .prose h3:first-child { margin-top: 0; }
+  .prose ul { margin: 0 0 12px; padding: 0 0 0 20px; font-size: 16.5px; line-height: 1.55; max-width: 66ch; }
+  .prose li { margin: 0 0 5px; }
+  .prose li::marker { color: var(--muted); }
+  .rag { display: inline-block; font: 600 12px var(--sans); letter-spacing: .06em; text-transform: uppercase;
+         padding: 2px 8px; border-radius: 3px; vertical-align: 3px; margin-left: 8px; color: var(--ink); }
+  .rag.red { background: #f7c6c1; } .rag.amber { background: #fde3a7; }
+  .rag.green { background: var(--mint-2); }
+  .answer-tools { margin: 2px 0 0; display: flex; gap: 10px; }
+  .notes .cites li { text-indent: 0; padding-left: 0; margin-bottom: 10px; }
+  .notes .cites li::before { content: none; }
+  .cites q { font-family: var(--serif); font-size: 15.5px; color: var(--ink); }
+  .cites .src { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .cites .unver { background: var(--rose); padding: 0 4px; border-radius: 3px; }
+  .notes { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 18px; font-size: 14.5px;
+           margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--rule-soft); }
+  .notes dt { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; padding-top: 2px; }
+  .notes dd { margin: 0; min-width: 0; }
+  .notes ul { margin: 0; padding: 0; list-style: none; }
+  .notes li { margin: 0 0 4px; padding-left: 14px; text-indent: -14px; }
+  .notes li::before { content: "– "; color: var(--muted); }
+  .conf { display: inline-flex; gap: 8px; align-items: center; }
+  .next button { display: block; border: 0; background: none; padding: 1px 0; text-align: left; color: var(--green);
+                 text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule); }
+  .next button:hover { text-decoration-color: currentColor; }
+  .smallbtn { border: 1px solid #a6dcc0; background: var(--mint); border-radius: 6px; padding: 2px 10px; font-size: 13px; }
+  .smallbtn:hover { background: var(--mint-2); }
+  .meta { margin-top: 18px; font: 12px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+  .meta .fb { font-family: var(--sans); font-size: 13px; display: inline-flex; gap: 10px; align-items: center; margin-left: auto; }
+  @media (max-width: 600px) { .notes { grid-template-columns: 1fr; gap: 2px; } .notes dd { margin-bottom: 8px; } .meta .fb { margin-left: 0; } }
+
+  table.data { border-collapse: collapse; font-size: 13px; margin: 8px 0; display: block; overflow-x: auto; max-width: 100%; }
+  table.data th { font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--ink-2); }
+  table.data th, table.data td { padding: 4px 16px 4px 0; text-align: left; white-space: nowrap; }
+  table.data td { border-bottom: 1px solid var(--rule-soft); }
+  table.data td.wrap { white-space: normal; min-width: 260px; max-width: 460px; line-height: 1.45; vertical-align: top; }
+  table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* chart */
+  .chart { position: relative; margin: 8px 0 6px; }
+  .chart-title { font: 600 15px var(--serif); margin-bottom: 4px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); margin: 2px 0 6px; flex-wrap: wrap; }
+  .legend .key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+  .legend .key.line { height: 2px; width: 14px; vertical-align: 3px; }
+  .chart svg text { fill: var(--muted); font: 11px var(--sans); }
+  .chart .tip { position: absolute; pointer-events: none; background: var(--sheet); border: 1px solid var(--rule);
+                padding: 6px 10px; font-size: 13px; box-shadow: 0 6px 18px rgba(30, 28, 23, .12); display: none;
+                white-space: nowrap; z-index: 2; }
+  .chart .tip .tv { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart .tip .tl { color: var(--muted); }
+  .chart .tip .k { display: inline-block; width: 10px; height: 2px; margin-right: 6px; vertical-align: 3px; }
+  .bar:hover, .bar:focus { opacity: .78; outline: none; }
+  .chart details summary, .notes details summary, .tbl details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+
+  /* the data column */
+  aside h2 { font: 600 20px var(--serif); margin: 0 0 12px; }
+  aside h3 { font: 600 11.5px var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--muted);
+             margin: 26px 0 4px; }
+  .drop { border: 1.5px dashed #f2c6a4; border-radius: 8px; padding: 16px 14px; text-align: center; color: var(--ink); background: var(--peach); }
+  .drop small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 6px; line-height: 1.45; }
+  body.dragging .drop { border-color: var(--focus); background: var(--mint); }
+  .msg { font-size: 13.5px; margin: 8px 0; }
+  .msg.bad { background: var(--rose); padding: 6px 10px; border-radius: 4px; }
+  .file { background: var(--paper); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+  .file .head { display: flex; gap: 8px; align-items: baseline; }
+  .file .name { font-weight: 600; overflow-wrap: anywhere; }
+  .file .size { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .file .head .linkbtn { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+  .tbl { margin-top: 6px; font-size: 13.5px; }
+  .tbl .line { color: var(--ink-2); }
+  .q-score { font: 11.5px var(--mono); padding: 0 5px; border: 1px solid var(--rule); white-space: nowrap; }
+  .tbl ul { margin: 4px 0; padding-left: 16px; color: var(--muted); font-size: 13px; }
+  .lock { margin: 6px 0 2px; padding: 6px 8px; background: var(--rose); border-radius: 4px; font-size: 13px; }
+  .lock b { font-weight: 600; }
+  .lock .smallbtn { margin-left: 6px; }
+  .pack { background: var(--paper); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+  .pack .t { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .pack .t b { font: 600 16px var(--serif); }
+  .pack p { margin: 4px 0 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; }
+  .pack .done { font-size: 12.5px; background: var(--mint); padding: 1px 8px; border-radius: 10px; white-space: nowrap; }
+  .note { color: var(--ink-2); font-size: 13.5px; margin: 0; }
+
+  /* composer */
+  form#ask { position: sticky; bottom: 0; background: var(--paper); padding: 12px 0 18px; max-width: 760px; width: 100%; }
+  .box { display: flex; align-items: flex-end; gap: 10px; border: 1px solid #c9c9d3; background: var(--sheet);
+         padding: 8px 8px 8px 14px; border-radius: 10px; }
+  .box:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px var(--mint); }
+  #q { flex: 1; border: 0; background: transparent; resize: none; outline: none; padding: 6px 0;
+       font-size: 16.5px; line-height: 1.45; min-height: 34px; max-height: 160px; }
+  .go { border: 1px solid #a6dcc0; background: var(--mint-2); color: var(--ink); padding: 8px 18px; border-radius: 8px; font-weight: 600; }
+  .go:hover { background: #aee0c6; }
+  .stop { border: 1px solid #f2c6c9; background: var(--rose); padding: 7px 14px; border-radius: 8px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="mast-in">
+    <div class="brand">
+      <div class="word">Data Analysis <i>Agent</i></div>
+      <div class="dateline" id="dateline">Dhaka</div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="How to write large numbers">
+        <button type="button" data-ns="thousand" title="12,34,567 → 1,234.57 thousand">Thousands</button>
+        <button type="button" data-ns="lakh" title="12,34,567 → 12.35 lakh">Lakh</button>
+        <button type="button" data-ns="crore" title="1,23,45,678 → 1.23 crore">Crore</button>
+      </div>
+      <label>Signed in as <select id="user"></select></label>
+      <button id="newchat" class="linkbtn" type="button">Start a new chat</button>
+    </div>
+    <div class="health" id="health"></div>
+  </div>
+</header>
+
+<div class="desk">
+  <div class="col">
+    <main id="log">
+      <section class="welcome" id="empty">
+        <p class="kicker" id="greet">Good day.</p>
+        <h1>What would you like to find out?</h1>
+        <p class="lede">Ask in plain English. You get the figure, a chart when one helps, and the exact query behind
+          it, so you can check the work before you share it.</p>
+        <div id="prompts"></div>
+      </section>
+    </main>
+    <form id="ask">
+      <div class="box">
+        <textarea id="q" rows="1" placeholder="Ask about sales, your files or your projects" aria-label="Your question"></textarea>
+        <button class="stop" id="stop" type="button" hidden>Stop</button>
+        <button class="go" id="send" type="submit">Ask</button>
+      </div>
+      <div class="hint"><span>Enter to send · Shift + Enter for a new line</span>
+        <button class="linkbtn" id="attach" type="button">Add a file</button></div>
+    </form>
+  </div>
+
+  <aside aria-label="Your data">
+    <div class="sticky">
+      <h2>Your data</h2>
+      <div class="drop" id="drop">
+        Drop spreadsheets or documents here, or <button class="linkbtn" id="attach2" type="button">choose files</button>
+        <small>Spreadsheets: CSV, Excel, JSON or Parquet. Documents: Word, PDF, text or Markdown, such as
+          contracts and meeting notes. Up to 200 MB each. Columns that look like personal data
+          (phone numbers, emails, ID numbers) stay locked until you allow them.</small>
+      </div>
+      <input type="file" id="fileinput" multiple hidden accept=".csv,.tsv,.xlsx,.json,.jsonl,.ndjson,.parquet,.docx,.pdf,.txt,.md,.markdown">
+      <div id="files"></div>
+      <h3>Sample data from Bangladesh</h3>
+      <div id="samples"></div>
+      <h3>Company warehouse</h3>
+      <p class="note" id="warehouse-note">Always connected: demo sales data in US dollars. Each person sees only the
+        regions their role allows.</p>
+    </div>
+  </aside>
+</div>
+
+<script>
+const WAREHOUSE_QUESTIONS = [
+  "What was total revenue in 2025, and how does it compare with 2024?",
+  "Show monthly revenue for 2025 as a chart.",
+  "Which 5 products had the highest gross margin last year?",
+  "Which regions hit their Q4 2025 revenue target?",
+  "What is the cancellation rate by channel?",
+];
+const OWN_FILE_QUESTIONS = [
+  "Summarise my file: what is in it, and what looks wrong?",
+  "Which columns have missing or suspicious values?",
+  "Show the main totals by month as a chart.",
+];
+const PM_QUESTIONS = [
+  "Which projects are at risk of slipping, and why?",
+  "Write this week's status report for the project most at risk.",
+  "What blockers and decisions are recorded in my documents?",
+];
+const DOC_QUESTIONS = [
+  "Summarise my documents: key dates, payment terms and acceptance criteria.",
+  "What risks or open issues do my documents mention?",
+];
+const TOOL_LABEL = {
+  search_documents: "Searched your documents", read_document: "Read a document", project_health: "Checked every project's health",
+  project_status: "Gathered the project's status",
+  search_catalog: "Looked up the metric definitions", describe_table: "Read a table's columns", run_sql: "Queried the warehouse",
+  list_files: "Checked the files in this chat", profile: "Read the file's profile", query_table: "Queried your file",
+  make_chart: "Drew a chart", final_answer: "Wrote the answer",
+};
+const TOOL_LIVE = {
+  search_documents: "Searching your documents", read_document: "Reading the document",
+  project_health: "Checking project health", project_status: "Gathering the project's status",
+  search_catalog: "Looking up definitions", describe_table: "Reading the table", run_sql: "Querying the warehouse",
+  list_files: "Checking your files", profile: "Reading the profile", query_table: "Querying your file",
+  make_chart: "Drawing the chart", final_answer: "Writing it up",
+};
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let chatId = null, running = false, packs = [], loadedPacks = new Set(), ownFiles = false, lastFiles = [];
+let ownDocs = false, ownProjects = false, users = [];
+// A role with no regions (the Project Manager) can't read the sales warehouse: it works from uploaded files.
+const hasWarehouse = () => (users.find(u => u.id === $("#user").value) || {}).allowed_regions !== "";
+const answers = [];  // [{node, data, question}] so a number-style switch can redraw them
+
+// ---- numbers: in thousands, lakh or crore (default), grouped the Bangladeshi way; ৳ for taka, $ for dollars ----
+// Each style has a unit and the size from which it is used; smaller numbers are written out in full.
+const NUM_STYLES = { thousand: [1e3, 1e4, " thousand", "K"], lakh: [1e5, 1e5, " lakh", " L"], crore: [1e7, 1e6, " crore", " Cr"] };
+let numStyle = NUM_STYLES[localStorage.getItem("numStyle")] ? localStorage.getItem("numStyle") : "crore";
+const group = (v, d = 2) => v.toLocaleString("en-IN", { maximumFractionDigits: d });
+function fmt(v) {
+  if (typeof v !== "number") return v == null ? "—" : String(v);
+  const a = Math.abs(v), [unit, from, word] = NUM_STYLES[numStyle];
+  if (a >= from) return group(v / unit) + word;
+  return Number.isInteger(v) ? group(v, 0) : group(v, a < 10 ? 3 : 2);
+}
+// One scale for every tick on an axis, chosen from the largest one.
+function fmtTick(v, top) {
+  if (v === 0) return "0";
+  const [unit, from, , suf] = NUM_STYLES[numStyle];
+  return Math.abs(top) >= from ? group(v / unit, 2) + suf : group(v, 2);
+}
+function fmtUnit(v, unit) {
+  const u = (unit || "").trim();
+  if (u === "%") return fmt(v) + "%";
+  const sym = /^(bdt|tk\.?|taka|৳)$/i.test(u) ? "৳" : /^(usd|us\$|\$)$/i.test(u) ? "$" : null;
+  if (sym && typeof v === "number") return (v < 0 ? "−" : "") + sym + fmt(Math.abs(v));
+  return fmt(v) + (u ? " " + u : "");
+}
+const cell = (v) => typeof v === "number" ? group(v, Math.abs(v) < 1 ? 4 : 2) : (v ?? "—");
+
+// ---- page setup ----
+async function init() {
+  $("#dateline").textContent = "Dhaka · " + new Date().toLocaleDateString("en-GB",
+    { timeZone: "Asia/Dhaka", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  users = await (await fetch("/api/users")).json();
+  for (const u of users) { const o = el("option", null, u.name); o.value = u.id; $("#user").append(o); }
+  $("#user").value = localStorage.getItem("demoUser") || "alice";
+  $("#user").onchange = () => { localStorage.setItem("demoUser", $("#user").value); newChat(); };
+  setNumStyle(numStyle);
+  packs = await (await fetch("/api/samples")).json();
+  greet(); renderSamples(); renderPrompts();
+  const h = await (await fetch("/api/health")).json();
+  const ok = h.database && h.agent_configured;
+  const sq = el("span", "sq"); sq.style.background = ok ? "var(--good)" : "var(--critical)";
+  const words = (h.database ? "Warehouse connected" : "Warehouse not reachable") + " · " +
+    (h.agent_mode === "offline" ? "Offline demo: answers follow a fixed plan and Claude is not called"
+      : h.agent_configured ? "Claude agent ready" : "Agent not set up yet (run agent.setup_agent)");
+  $("#health").replaceChildren(sq, el("span", null, words));
+}
+
+function greet() {
+  const hour = +new Date().toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour: "numeric", hour12: false });
+  const part = hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  $("#greet").textContent = `Good ${part}.`;
+}
+
+function setNumStyle(style) {
+  numStyle = style; localStorage.setItem("numStyle", style);
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ns === style)));
+  for (const a of answers) { const fresh = renderAnswer(a.data, a.question); a.node.replaceWith(fresh); a.node = fresh; }
+  if (lastFiles.length) renderFiles(lastFiles);
+}
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => setNumStyle(b.dataset.ns));
+
+function renderPrompts() {
+  const box = $("#prompts"); box.replaceChildren();
+  const groupOf = (title, note, qs) => {
+    const g = el("section", "group"); const h = el("h2", null, title + " "); h.append(el("span", null, note)); g.append(h);
+    const ol = el("ol", "prompts");
+    qs.forEach(q => { const li = el("li"); const b = el("button", null, q); b.type = "button"; b.onclick = () => ask(q); li.append(b); ol.append(li); });
+    g.append(ol); box.append(g);
+  };
+  for (const p of packs) if (loadedPacks.has(p.id)) groupOf(p.title, "· sample, in taka", p.questions);
+  if (ownProjects) groupOf("Project manager", "· your files", PM_QUESTIONS);
+  else if (ownDocs) groupOf("Your documents", "", DOC_QUESTIONS);
+  if (ownFiles) groupOf("Your files", "", OWN_FILE_QUESTIONS);
+  if (hasWarehouse()) groupOf("Company warehouse", "· demo, in US dollars", WAREHOUSE_QUESTIONS);
+  else if (!box.children.length) {
+    const g = el("section", "group"); const h = el("h2", null, "Project manager"); g.append(h);
+    g.append(el("p", "lede", "Add the Software company sample under Your data, or upload your project list, timesheets, " +
+      "invoice register and project documents (statements of work, meeting notes). Then ask which projects are at " +
+      "risk, for a weekly status report, or about what your documents say."));
+    box.append(g);
+  }
+  $("#warehouse-note").textContent = hasWarehouse()
+    ? "Always connected: demo sales data in US dollars. Each person sees only the regions their role allows."
+    : "Your role has no access to the sales warehouse. Questions use the files in this chat.";
+}
+
+function renderSamples() {
+  const box = $("#samples"); box.replaceChildren();
+  for (const p of packs) {
+    const d = el("div", "pack"); const t = el("div", "t"); t.append(el("b", null, p.title));
+    if (loadedPacks.has(p.id)) t.append(el("span", "done", "Added to this chat"));
+    else { const b = el("button", "smallbtn", "Add"); b.type = "button"; b.onclick = () => loadPack(p, b); t.append(b); }
+    d.append(t, el("p", null, p.blurb)); box.append(d);
+  }
+}
+
+function newChat() {
+  chatId = null; loadedPacks = new Set(); ownFiles = false; ownDocs = false; ownProjects = false; lastFiles = []; answers.length = 0;
+  $("#files").replaceChildren();
+  $("#log").replaceChildren($("#empty"));
+  $("#empty").hidden = false;
+  greet(); renderSamples(); renderPrompts();
+}
+$("#newchat").onclick = newChat;
+
+const hdrs = () => ({ "X-Demo-User": $("#user").value });
+async function ensureChat() {
+  if (chatId) return chatId;
+  const r = await fetch("/api/chats", { method: "POST", headers: hdrs() });
+  chatId = (await r.json()).chat_id;
+  return chatId;
+}
+const errText = (body, r) => typeof body.detail === "string" ? body.detail
+  : Array.isArray(body.detail) ? body.detail.map(d => d.msg).join("; ") : r.statusText;
+
+function showMsg(text, bad) { const m = el("div", "msg" + (bad ? " bad" : ""), text); $("#files").prepend(m); return m; }
+
+async function uploadFiles(fileList) {
+  const files = Array.from(fileList || []);  // copy: the input's FileList is live and gets cleared
+  if (!files.length) return;
+  await ensureChat();
+  const note = showMsg(`Reading ${files.length === 1 ? files[0].name : files.length + " files"}…`);
+  const fd = new FormData();
+  for (const f of files) fd.append("files", f);
+  try {
+    const r = await fetch(`/api/chat/${chatId}/files`, { method: "POST", headers: hdrs(), body: fd });
+    const body = await r.json();
+    if (!r.ok) throw new Error(errText(body, r));
+    note.remove(); renderFiles(body.files);
+    const ok = body.results.filter(x => x.ok);
+    if (ok.some(x => x.tables.length)) ownFiles = true;
+    if (ok.some(x => (x.documents || []).length)) ownDocs = true;
+    if (ok.some(x => x.tables.some(t => /project|timesheet/i.test(t)))) ownProjects = true;
+    if (ok.length) renderPrompts();
+    for (const res of body.results.filter(x => !x.ok)) showMsg(`${res.filename}: ${res.error}`, true);
+  } catch (e) { note.remove(); showMsg(`Upload failed: ${e.message}`, true); }
+}
+
+async function loadPack(p, btn) {
+  btn.disabled = true; btn.textContent = "Adding…";
+  await ensureChat();
+  try {
+    const r = await fetch(`/api/chat/${chatId}/samples/${p.id}`, { method: "POST", headers: hdrs() });
+    const body = await r.json();
+    if (!r.ok) throw new Error(errText(body, r));
+    loadedPacks.add(p.id); renderFiles(body.files); renderSamples(); renderPrompts();
+  } catch (e) { btn.disabled = false; btn.textContent = "Add"; showMsg(`Could not add the sample: ${e.message}`, true); }
+}
+
+function renderFiles(files) {
+  lastFiles = files;
+  const panel = $("#files"); panel.replaceChildren();
+  for (const f of files) {
+    const card = el("div", "file"); const head = el("div", "head");
+    const size = f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(f.size / 1024)) + " KB";
+    head.append(el("span", "name", f.filename), el("span", "size", size));
+    const del = el("button", "linkbtn", "Remove"); del.type = "button";
+    del.onclick = async () => {
+      const r = await fetch(`/api/chat/${chatId}/files/${f.file_id}`, { method: "DELETE", headers: hdrs() });
+      if (r.ok) renderFiles((await r.json()).files);
+    };
+    head.append(del); card.append(head);
+    for (const t of f.tables) {
+      const box = el("div", "tbl"); const line = el("div", "line");
+      line.append(el("span", null, t.sheet ? `Sheet “${t.sheet}”: ` : ""), el("code", null, t.table),
+                  el("span", null, ` · ${group(t.rows, 0)} rows, ${t.columns} columns `),
+                  el("span", "q-score", `quality ${t.quality_score}`));
+      box.append(line);
+      if (t.suggestions.length) {
+        const ul = el("ul");
+        t.suggestions.slice(0, 4).forEach(sg => ul.append(el("li", null, `${sg.column ? sg.column + ": " : ""}${sg.issue}. ${sg.fix}`)));
+        box.append(ul);
+      }
+      for (const c of t.restricted_columns.filter(c => !t.allowed_columns.includes(c))) {
+        const col = t.column_profiles.find(x => x.name === c);
+        const lock = el("div", "lock"); lock.append(el("b", null, "Locked: "), el("code", null, c),
+          el("span", null, ` looks like ${col && col.pii || "personal data"}, so the agent can't read it.`));
+        const b = el("button", "smallbtn", "Allow"); b.type = "button"; b.title = "Let the agent query this column";
+        b.onclick = async () => {
+          if (!confirm(`Let the agent read "${c}"? It may contain personal data. This is recorded in the audit log.`)) return;
+          const r = await fetch(`/api/chat/${chatId}/tables/${encodeURIComponent(t.table)}/allow-column`, {
+            method: "POST", headers: { ...hdrs(), "Content-Type": "application/json" }, body: JSON.stringify({ column: c }) });
+          if (r.ok) renderFiles((await r.json()).files);
+        };
+        lock.append(b); box.append(lock);
+      }
+      const d = el("details"); d.append(el("summary", null, "Columns"));
+      d.append(dataTable(["column", "type", "missing %", "distinct", "min", "max"],
+        t.column_profiles.map(c => [c.name, c.type.toLowerCase(), c.null_pct, c.distinct_approx, c.min ?? "", c.max ?? ""])));
+      box.append(d); card.append(box);
+    }
+    for (const doc of f.documents || []) {
+      const box = el("div", "tbl"); const line = el("div", "line");
+      line.append(el("span", null, "Document: "), el("code", null, doc.document),
+                  el("span", null, ` · ${doc.passages} passage${doc.passages === 1 ? "" : "s"}` +
+                                   (doc.pages ? `, ${doc.pages} pages` : "")));
+      box.append(line);
+      if (doc.headings.length) {
+        const d = el("details"); d.append(el("summary", null, "Sections"));
+        const ul = el("ul"); doc.headings.forEach(h => ul.append(el("li", null, h))); d.append(ul); box.append(d);
+      }
+      card.append(box);
+    }
+    panel.append(card);
+  }
+}
+
+$("#attach").onclick = $("#attach2").onclick = () => $("#fileinput").click();
+$("#fileinput").onchange = (e) => { uploadFiles(e.target.files); e.target.value = ""; };
+document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("dragging"); uploadFiles(e.dataTransfer.files); });
+
+const q = $("#q");
+const grow = () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 160) + "px"; };
+q.oninput = grow;
+q.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#ask").requestSubmit(); } };
+$("#ask").onsubmit = (e) => { e.preventDefault(); const text = q.value.trim(); if (text) ask(text); };
+$("#stop").onclick = async () => { if (chatId) await fetch(`/api/chat/${chatId}/stop`, { method: "POST", headers: hdrs() }); };
+
+async function ask(question) {
+  if (running) return;
+  running = true; $("#send").disabled = true; $("#stop").hidden = false; q.value = ""; grow();
+  $("#empty").hidden = true;
+  const turn = el("article", "turn"); turn.append(el("h2", "q", question)); $("#log").append(turn);
+  const work = el("details", "work"); work.open = true;
+  const sum = el("summary", null, "Working notes"); const steps = el("div", "steps"); work.append(sum, steps);
+  const live = el("div", "live", "Reading your question");
+  turn.append(work, live);
+  const byId = {}; let answered = false, count = 0;
+  const scroll = () => turn.scrollIntoView({ block: "start", behavior: "smooth" });
+  scroll();
+  try {
+    const resp = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json", ...hdrs() },
+      body: JSON.stringify({ question, chat_id: chatId, request_id: crypto.randomUUID() }),
+    });
+    if (!resp.ok) { const t = await resp.json().catch(() => ({})); throw new Error(t.detail || resp.statusText); }
+    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (line.startsWith("data: ")) handle(JSON.parse(line.slice(6)));
+      }
+    }
+  } catch (err) {
+    turn.insertBefore(errorLine(String(err.message || err)), live);
+  } finally {
+    live.remove();
+    if (answered) { work.open = false; sum.textContent = `Working notes · ${count} step${count === 1 ? "" : "s"}`; }
+    running = false; $("#send").disabled = false; $("#stop").hidden = true; q.focus();
+  }
+
+  function addAnswer(a) {
+    answered = true;
+    const node = renderAnswer(a, question); answers.push({ node, data: a, question });
+    turn.insertBefore(node, live);
+  }
+  function handle(ev) {
+    switch (ev.type) {
+      case "chat": chatId = ev.chat_id; break;
+      case "status": live.textContent = ev.text; break;
+      case "narration": steps.append(el("div", "narr", ev.text)); break;
+      case "tool_start": {
+        if (ev.name === "final_answer") { live.textContent = TOOL_LIVE.final_answer; break; }
+        count++;
+        const d = el("details", "step"); const s = el("summary");
+        const extra = ev.input.purpose || ev.input.query || ev.input.table || ev.input.title || "";
+        s.append(el("span", "n", String(count).padStart(2, "0")), el("span", null, TOOL_LABEL[ev.name] || ev.name));
+        if (extra) s.append(el("span", "res", ": " + extra));
+        d.append(s);
+        if (ev.input.sql) d.append(el("pre", null, ev.input.sql));
+        byId[ev.id] = d; steps.append(d);
+        live.textContent = TOOL_LIVE[ev.name] || "Working"; break;
+      }
+      case "tool_end": {
+        const d = byId[ev.id];
+        if (d && !ev.ok) { d.classList.add("err"); d.append(errorLine(ev.error)); }
+        else if (d && (ev.name === "run_sql" || ev.name === "query_table")) {
+          d.querySelector("summary").append(el("span", "res", ` · ${group(ev.row_count, 0)} rows, ${ev.elapsed_ms} ms`));
+          d.append(dataTable(ev.columns, ev.rows));
+          if (chatId && ev.result_id) {
+            const a = el("a", null, "Download as CSV");
+            a.href = `/api/chat/${chatId}/results/${ev.result_id}.csv?user=${encodeURIComponent($("#user").value)}`;
+            d.append(a);
+          }
+        } else if (d) {
+          if (ev.summary) d.querySelector("summary").append(el("span", "res", " · " + ev.summary));
+          if (ev.columns && ev.rows && ev.rows.length) d.append(dataTable(ev.columns, ev.rows));
+        }
+        if (ev.answer) addAnswer(ev.answer);
+        break;
+      }
+      case "answer": if (!answered) addAnswer(ev.answer); break;
+      case "usage": live.textContent = `Working (${ev.model_requests} model calls so far, $${ev.token_cost_usd.toFixed(3)})`; break;
+      case "error": turn.insertBefore(errorLine(ev.text), live); break;
+      case "done": if (ev.usage) {
+        const f = el("footer", "meta");
+        f.append(el("span", null, `${ev.elapsed_s} s`), el("span", null, `${ev.tool_calls} tool calls`),
+                 el("span", null, `${ev.usage.model_requests} model calls`),
+                 el("span", null, `≈ $${ev.usage.token_cost_usd.toFixed(3)}`), feedback(question));
+        turn.append(f);
+      } break;
+    }
+  }
+}
+
+function errorLine(text) { const d = el("div", "err-text"); d.append(el("b", null, "Problem: "), document.createTextNode(text)); return d; }
+
+function dataTable(columns, rows) {
+  const t = el("table", "data"); const tr = el("tr");
+  const numeric = columns.map((_, i) => rows.length && rows.every(r => r[i] == null || typeof r[i] === "number"));
+  columns.forEach((c, i) => tr.append(el("th", numeric[i] ? "num" : null, c)));
+  t.append(tr);
+  for (const r of rows) {
+    const row = el("tr");
+    r.forEach((v, i) => row.append(el("td", numeric[i] ? "num" : (typeof v === "string" && v.length > 60 ? "wrap" : null), cell(v))));
+    t.append(row);
+  }
+  return t;
+}
+
+function renderAnswer(a, question) {
+  const box = el("div", "answer");
+  if (a.key_numbers && a.key_numbers.length) {
+    const figs = el("div", "figures");
+    for (const k of a.key_numbers) {
+      const f = el("div", "fig");
+      f.append(el("div", "v", fmtUnit(k.value, k.unit)), el("div", "l", k.label));
+      if ((a.ungrounded_numbers || []).includes(k.label)) f.append(el("div", "warn", "Not found in the query results. Check before using."));
+      figs.append(f);
+    }
+    box.append(figs);
+  }
+  box.append(renderProse(a.answer || ""));
+  const tools = el("div", "answer-tools"); const copy = el("button", "smallbtn", "Copy text"); copy.type = "button";
+  copy.onclick = async () => { await navigator.clipboard.writeText(plainText(a)); copy.textContent = "Copied"; };
+  tools.append(copy); box.append(tools);
+  if (a.chart) box.append(renderChart(a.chart));
+
+  const notes = el("dl", "notes");
+  const row = (label, node) => { notes.append(el("dt", null, label)); const dd = el("dd"); dd.append(node); notes.append(dd); };
+  const list = (items) => { const ul = el("ul"); items.forEach(x => ul.append(el("li", null, x))); return ul; };
+  const conf = { high: ["var(--good)", "High: the data answers this directly."],
+                 medium: ["var(--warning)", "Medium: read the assumptions."],
+                 low: ["var(--critical)", "Low: treat this as a lead, not a figure to report."] }[a.confidence];
+  if (conf) { const c = el("span", "conf"); const sq = el("span", "sq"); sq.style.background = conf[0]; c.append(sq, el("span", null, conf[1])); row("Confidence", c); }
+  if (a.citations && a.citations.length) {
+    const ul = el("ul", "cites");
+    for (const c of a.citations) {
+      const li = el("li"); li.append(el("q", null, c.quote));
+      const src = el("span", "src", [c.file || c.document, c.heading, c.page ? "page " + c.page : ""].filter(Boolean).join(" · "));
+      if (!c.verified) src.append(el("span", "unver", " · not found in the document, check it"));
+      li.append(src); ul.append(li);
+    }
+    row("Sources", ul);
+  }
+  if (a.assumptions && a.assumptions.length) row("Assumed", list(a.assumptions));
+  if (a.caveats && a.caveats.length) row("Watch out", list(a.caveats));
+  if (a.sql) {
+    const d = el("details"); d.append(el("summary", null, "Show the query"), el("pre", null, a.sql));
+    const copy = el("button", "smallbtn", "Copy"); copy.type = "button";
+    copy.onclick = async () => { await navigator.clipboard.writeText(a.sql); copy.textContent = "Copied"; };
+    d.append(copy); row("Query", d);
+  }
+  if (a.follow_ups && a.follow_ups.length) {
+    const n = el("div", "next");
+    a.follow_ups.forEach(f => { const b = el("button", null, f); b.type = "button"; b.onclick = () => ask(f); n.append(b); });
+    row("Ask next", n);
+  }
+  if (notes.children.length) box.append(notes);
+  return box;
+}
+
+// The answer is plain text: "## " starts a heading, "- " a bullet, a blank line a new paragraph.
+function renderProse(text) {
+  const prose = el("div", "prose"); let ul = null, para = [];
+  const flushPara = () => { if (para.length) prose.append(el("p", null, para.join(" "))); para = []; };
+  for (const raw of String(text).split("\n")) {
+    const line = raw.trim();
+    const h = line.match(/^#{1,4}\s+(.*)$/), b = line.match(/^[-*•]\s+(.*)$/);
+    if (h) {
+      flushPara(); ul = null;
+      const h3 = el("h3"); const m = h[1].match(/^(Overall)\s*:\s*(Red|Amber|Green)\b(.*)$/i);
+      if (m) { h3.append(m[1] + m[3]); h3.append(el("span", "rag " + m[2].toLowerCase(), m[2])); } else h3.textContent = h[1];
+      prose.append(h3);
+    } else if (b) { flushPara(); if (!ul) { ul = el("ul"); prose.append(ul); } ul.append(el("li", null, b[1])); }
+    else if (!line) { flushPara(); ul = null; }
+    else { ul = null; para.push(line); }
+  }
+  flushPara();
+  return prose;
+}
+function plainText(a) {
+  let t = String(a.answer || "").replace(/^#{1,4}\s+/gm, "");
+  if (a.citations && a.citations.length)
+    t += "\n\nSources\n" + a.citations.map(c => `- “${c.quote}” (${[c.file || c.document, c.heading].filter(Boolean).join(", ")})`).join("\n");
+  return t;
+}
+
+function feedback(question) {
+  const r = el("span", "fb"); r.append(el("span", null, "Was this right?"));
+  for (const [label, rating] of [["Yes", 1], ["No", -1]]) {
+    const b = el("button", "linkbtn", label); b.type = "button";
+    b.onclick = async () => {
+      const comment = rating < 0 ? (prompt("What was wrong? (optional)") || "") : "";
+      await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json", ...hdrs() },
+        body: JSON.stringify({ chat_id: chatId, rating, comment, question }) });
+      r.replaceChildren(el("span", null, "Thank you, noted."));
+    };
+    r.append(b);
+  }
+  return r;
+}
+
+// ---- charts: bar (grouped) and line; one y-axis; hover tooltips; legend for 2+ series; table view ----
+function renderChart(c) {
+  const wrap = el("figure", "chart");
+  wrap.append(el("div", "chart-title", c.title));
+  if (c.type === "table") { wrap.append(dataTable([c.x, ...c.y], c.data.map(d => [d.x, ...c.y.map(k => d[k])]))); return wrap; }
+  const colors = c.y.map((_, i) => `var(--s${i % 5 + 1})`);
+  if (c.y.length >= 2) {
+    const lg = el("div", "legend");
+    c.y.forEach((s, i) => { const item = el("span"); const k = el("span", "key" + (c.type === "line" ? " line" : "")); k.style.background = colors[i]; item.append(k, document.createTextNode(s)); lg.append(item); });
+    wrap.append(lg);
+  }
+  const W = 760, H = 290, m = { l: 58, r: 10, t: 10, b: 44 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const vals = c.data.flatMap(d => c.y.map(k => d[k])).filter(v => typeof v === "number");
+  let max = Math.max(0, ...vals), min = Math.min(0, ...vals);
+  if (max === min) max = min + 1;
+  const ticks = niceTicks(min, max, 5); min = ticks[0]; max = ticks[ticks.length - 1];
+  const top = Math.max(Math.abs(min), Math.abs(max));
+  const yS = v => m.t + ih - (v - min) / (max - min) * ih;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.width = "100%";
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", c.title);
+  const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.append(n); return n; };
+  for (const t of ticks) {
+    add("line", { x1: m.l, x2: W - m.r, y1: yS(t), y2: yS(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 });
+    add("text", { x: m.l - 8, y: yS(t) + 4, "text-anchor": "end" }).textContent = fmtTick(t, top);
+  }
+  const n = c.data.length, band = iw / Math.max(n, 1);
+  const labelEvery = Math.ceil(n / 12);
+  const xLabel = (x) => {
+    const s = String(x).replace(/T00:00:00.*$/, ""); const mo = s.match(/^(\d{4})-(\d{2})-01$/);
+    return mo ? new Date(+mo[1], +mo[2] - 1, 1).toLocaleDateString("en-GB", n > 12 ? { month: "short", year: "2-digit" } : { month: "short" }) : s.slice(0, 14);
+  };
+  c.data.forEach((d, i) => { if (!(i % labelEvery)) add("text", { x: m.l + band * (i + .5), y: H - m.b + 18, "text-anchor": "middle" }).textContent = xLabel(d.x); });
+  const tip = el("div", "tip"); wrap.append(tip);
+  const showTip = (evt, d, series) => {
+    tip.replaceChildren(el("div", "tl", String(d.x).replace(/T00:00:00.*$/, "")));
+    series.forEach(i => { const r = el("div"); const k = el("span", "k"); k.style.background = colors[i];
+      r.append(k, el("span", "tv", fmt(d[c.y[i]])), document.createTextNode(" "), el("span", "tl", c.y[i])); tip.append(r); });
+    const r = wrap.getBoundingClientRect();
+    tip.style.display = "block";
+    tip.style.left = Math.max(0, Math.min(evt.clientX - r.left + 12, r.width - tip.offsetWidth - 4)) + "px";
+    tip.style.top = (evt.clientY - r.top - 10) + "px";
+  };
+  const hideTip = () => { tip.style.display = "none"; };
+  if (c.type === "bar") {
+    const gap = 2, groupW = Math.min(band * 0.68, 76), bw = (groupW - gap * (c.y.length - 1)) / c.y.length;
+    c.data.forEach((d, i) => c.y.forEach((k, j) => {
+      const v = d[k]; if (typeof v !== "number") return;
+      const x = m.l + band * i + (band - groupW) / 2 + j * (bw + gap);
+      const y0 = yS(0), y1 = yS(v), h = Math.abs(y0 - y1), tp = Math.min(y0, y1);
+      const r = Math.min(3, bw / 2, h);
+      const p = v >= 0
+        ? `M${x},${y0} V${tp + r} Q${x},${tp} ${x + r},${tp} H${x + bw - r} Q${x + bw},${tp} ${x + bw},${tp + r} V${y0} Z`
+        : `M${x},${y0} V${tp + h - r} Q${x},${tp + h} ${x + r},${tp + h} H${x + bw - r} Q${x + bw},${tp + h} ${x + bw},${tp + h - r} V${y0} Z`;
+      const path = add("path", { d: p, fill: colors[j], class: "bar", tabindex: 0 });
+      const hit = add("rect", { x: x - 2, y: m.t, width: bw + 4, height: ih, fill: "transparent" });
+      for (const t of [path, hit]) { t.addEventListener("pointermove", e => showTip(e, d, [j])); t.addEventListener("pointerleave", hideTip); }
+      path.addEventListener("focus", () => { const b = path.getBoundingClientRect(); showTip({ clientX: b.right, clientY: b.top }, d, [j]); });
+      path.addEventListener("blur", hideTip);
+    }));
+  } else {
+    const xS = i => m.l + band * (i + .5);
+    c.y.forEach((k, j) => {
+      const pts = c.data.map((d, i) => typeof d[k] === "number" ? `${xS(i)},${yS(d[k])}` : null).filter(Boolean);
+      add("polyline", { points: pts.join(" "), fill: "none", stroke: colors[j], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+      if (n <= 24) c.data.forEach((d, i) => { if (typeof d[k] === "number") add("circle", { cx: xS(i), cy: yS(d[k]), r: 4, fill: colors[j], stroke: "var(--paper)", "stroke-width": 2 }); });
+    });
+    const hair = add("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+    const overlay = add("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
+    overlay.addEventListener("pointermove", e => {
+      const box = svg.getBoundingClientRect(); const sx = (e.clientX - box.left) * W / box.width;
+      const i = Math.max(0, Math.min(n - 1, Math.floor((sx - m.l) / band)));
+      hair.setAttribute("x1", xS(i)); hair.setAttribute("x2", xS(i)); hair.setAttribute("visibility", "visible");
+      showTip(e, c.data[i], c.y.map((_, j) => j));
+    });
+    overlay.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
+  }
+  wrap.append(svg);
+  const t = el("details"); t.append(el("summary", null, "Show as a table"), dataTable([c.x, ...c.y], c.data.map(d => [d.x, ...c.y.map(k => d[k])])));
+  wrap.append(t);
+  return wrap;
+}
+
+function niceTicks(min, max, count) {
+  const span = max - min, step0 = span / count, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => span / s <= count) || 10 * mag;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, out = [];
+  for (let v = lo; v <= hi + step / 2; v += step) out.push(Math.round(v / step) * step);
+  return out;
+}
+
+init();
+</script>
+</body>
+</html>

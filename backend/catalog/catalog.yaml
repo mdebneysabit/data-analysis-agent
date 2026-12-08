@@ -1,0 +1,137 @@
+# Metric and schema catalog: the business meaning the database alone cannot give.
+# The agent finds entries with search_catalog and reads tables with describe_table.
+# Only tables listed here may be queried (the SQL guard enforces this).
+
+tables:
+  sales.regions:
+    description: Sales regions. One row per region.
+    grain: one row per region
+    columns:
+      region_id: Region key.
+      name: "Region name: North America, Europe, Asia Pacific, Latin America."
+      code: "Short code: NA, EMEA, APAC, LATAM."
+  sales.customers:
+    description: Customers (companies and consumers) and the region they belong to.
+    grain: one row per customer
+    columns:
+      customer_id: Customer key.
+      name: Customer or company name.
+      email: "PII. Not available to the agent."
+      segment: "Customer segment: Enterprise, SMB or Consumer."
+      region_id: Home region (sales.regions.region_id).
+      signup_date: Date the customer account was created.
+    blocked_columns: [email]
+  sales.products:
+    description: Product catalog with list price and unit cost.
+    grain: one row per product
+    columns:
+      product_id: Product key.
+      name: Product name.
+      category: "Product category: Computers, Displays, Accessories, Audio, Software, Services, Tablets."
+      unit_price: List price in USD.
+      unit_cost: Our cost per unit in USD. Used for gross margin.
+  sales.orders:
+    description: Order headers. Includes cancelled and refunded orders, so filter on status for revenue.
+    grain: one row per order
+    columns:
+      order_id: Order key.
+      customer_id: Customer who placed the order (sales.customers).
+      region_id: Region the order was booked in (sales.regions).
+      order_date: Date the order was placed.
+      status: "completed, cancelled or refunded. Only completed orders count as revenue."
+      channel: "Sales channel: web, store or partner."
+  sales.order_items:
+    description: Order lines. Join to sales.orders for date, status and region.
+    grain: one row per product per order
+    columns:
+      order_item_id: Order line key.
+      order_id: Order (sales.orders).
+      product_id: Product (sales.products).
+      quantity: Units sold on this line.
+      unit_price: Price charged per unit before discount, USD.
+      discount: "Fractional discount on the line, 0 to 1 (0.15 = 15% off)."
+  sales.monthly_targets:
+    description: Revenue target per region per month (2024 and 2025).
+    grain: one row per region per month
+    columns:
+      region_id: Region (sales.regions).
+      month: First day of the month.
+      revenue_target: Revenue target in USD.
+
+metrics:
+  revenue:
+    synonyms: [sales, net sales, turnover, income, bookings]
+    description: "Net revenue in USD: quantity x unit_price x (1 - discount), completed orders only."
+    sql: |
+      SELECT SUM(oi.quantity * oi.unit_price * (1 - oi.discount)) AS revenue
+      FROM sales.order_items oi
+      JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed'
+    certified: true
+  gross_margin:
+    synonyms: [margin, gross profit, profit]
+    description: "Gross margin in USD: revenue minus quantity x products.unit_cost, completed orders only. Margin % = gross margin / revenue."
+    sql: |
+      SELECT SUM(oi.quantity * oi.unit_price * (1 - oi.discount)) - SUM(oi.quantity * p.unit_cost) AS gross_margin
+      FROM sales.order_items oi
+      JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed'
+    certified: true
+  order_count:
+    synonyms: [orders, number of orders, transactions]
+    description: "Count of completed orders, unless the question asks about all statuses."
+    sql: |
+      SELECT COUNT(*) AS orders FROM sales.orders o WHERE o.status = 'completed'
+    certified: true
+  average_order_value:
+    synonyms: [aov, basket size, average order]
+    description: "Revenue / number of completed orders."
+    sql: |
+      SELECT SUM(oi.quantity * oi.unit_price * (1 - oi.discount)) / COUNT(DISTINCT o.order_id) AS aov
+      FROM sales.order_items oi
+      JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed'
+    certified: true
+  units_sold:
+    synonyms: [units, quantity, volume]
+    description: "Sum of order_items.quantity on completed orders."
+    sql: |
+      SELECT SUM(oi.quantity) AS units
+      FROM sales.order_items oi
+      JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed'
+    certified: true
+  cancellation_rate:
+    synonyms: [cancel rate, cancellations]
+    description: "Cancelled orders / all orders, by count."
+    sql: |
+      SELECT AVG((o.status = 'cancelled')::int) AS cancellation_rate FROM sales.orders o
+    certified: true
+  refund_rate:
+    synonyms: [refunds, returns, return rate]
+    description: "Refunded orders / all orders, by count."
+    sql: |
+      SELECT AVG((o.status = 'refunded')::int) AS refund_rate FROM sales.orders o
+    certified: true
+  active_customers:
+    synonyms: [buyers, purchasing customers, active users]
+    description: "Distinct customers with at least one completed order in the period."
+    sql: |
+      SELECT COUNT(DISTINCT o.customer_id) AS active_customers FROM sales.orders o WHERE o.status = 'completed'
+    certified: true
+  target_attainment:
+    synonyms: [vs target, attainment, plan vs actual, quota]
+    description: "Revenue / revenue_target for the same region and month. Aggregate revenue per region-month first, then join sales.monthly_targets."
+    certified: true
+  average_discount:
+    synonyms: [discount rate, discounting]
+    description: "Revenue-weighted discount: 1 - revenue / (quantity x unit_price), completed orders."
+    certified: false
+
+glossary:
+  last year: "Calendar year before the latest year in the data. The data covers 2024-01-01 to 2025-12-31, so 'this year' means 2025 unless the user says otherwise."
+  quarter: "Calendar quarters (Q1 = Jan-Mar)."
+  month: "Calendar month of order_date; use date_trunc('month', order_date)."
+  enterprise: "customers.segment = 'Enterprise'."
+  emea: "Europe region (code EMEA)."

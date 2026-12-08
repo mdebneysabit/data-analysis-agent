@@ -1,0 +1,319 @@
+# Golden questions: question -> reference SQL whose result is the right answer.
+# Scored by execution accuracy: the agent's final SQL is run and its result set compared
+# with the reference result (see compare.py). All run as a user who sees every region.
+#
+# kind: answer   - compare result sets
+#       decline  - out of scope: correct when the agent runs no SQL answer and says so
+# ordered: true  - row order matters (top-N, rankings, time series)
+#
+# Revenue = quantity * unit_price * (1 - discount) on completed orders (catalog: revenue).
+
+questions:
+  # --- single numbers -------------------------------------------------------------------
+  - id: q01
+    question: What was total revenue in 2025?
+    sql: |
+      SELECT sum(oi.quantity * oi.unit_price * (1 - oi.discount)) FROM sales.order_items oi
+      JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND o.order_date BETWEEN '2025-01-01' AND '2025-12-31'
+  - id: q02
+    question: How many completed orders were there in 2024?
+    sql: SELECT count(*) FROM sales.orders WHERE status = 'completed' AND extract(year FROM order_date) = 2024
+  - id: q03
+    question: How many customers do we have?
+    sql: SELECT count(*) FROM sales.customers
+  - id: q04
+    question: What was the average order value in 2025?
+    sql: |
+      SELECT sum(oi.quantity * oi.unit_price * (1 - oi.discount)) / count(DISTINCT o.order_id)
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+  - id: q05
+    question: What is the overall cancellation rate?
+    sql: SELECT avg((status = 'cancelled')::int) FROM sales.orders
+  - id: q06
+    question: What was gross margin in 2025, in dollars?
+    sql: |
+      SELECT sum(oi.quantity * oi.unit_price * (1 - oi.discount)) - sum(oi.quantity * p.unit_cost)
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+  - id: q07
+    question: How many units did we sell in total across both years?
+    sql: |
+      SELECT sum(oi.quantity) FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed'
+  - id: q08
+    question: How many distinct customers bought something in 2025?
+    sql: |
+      SELECT count(DISTINCT customer_id) FROM sales.orders
+      WHERE status = 'completed' AND extract(year FROM order_date) = 2025
+  - id: q09
+    question: What is the refund rate across all orders?
+    sql: SELECT avg((status = 'refunded')::int) FROM sales.orders
+  - id: q10
+    question: How many products are in the catalog?
+    sql: SELECT count(*) FROM sales.products
+
+  # --- breakdowns -------------------------------------------------------------------------
+  - id: q11
+    question: What was revenue by region in 2025?
+    sql: |
+      SELECT r.name, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.regions r ON r.region_id = o.region_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY r.name
+  - id: q12
+    question: Break down 2025 revenue by product category.
+    sql: |
+      SELECT p.category, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY p.category
+  - id: q13
+    question: How many customers are in each segment?
+    sql: SELECT segment, count(*) FROM sales.customers GROUP BY segment
+  - id: q14
+    question: What was revenue by sales channel in 2024?
+    sql: |
+      SELECT o.channel, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2024 GROUP BY o.channel
+  - id: q15
+    question: What is the cancellation rate by channel?
+    sql: SELECT channel, avg((status = 'cancelled')::int) FROM sales.orders GROUP BY channel
+  - id: q16
+    question: What was revenue by customer segment across both years?
+    sql: |
+      SELECT c.segment, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.customers c ON c.customer_id = o.customer_id
+      WHERE o.status = 'completed' GROUP BY c.segment
+  - id: q17
+    question: How many orders of each status are there?
+    sql: SELECT status, count(*) FROM sales.orders GROUP BY status
+  - id: q18
+    question: What is the average order value by segment in 2025?
+    sql: |
+      SELECT c.segment, sum(oi.quantity * oi.unit_price * (1 - oi.discount)) / count(DISTINCT o.order_id)
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.customers c ON c.customer_id = o.customer_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY c.segment
+  - id: q19
+    question: What is the gross margin percentage by product category in 2025?
+    sql: |
+      SELECT p.category,
+             1 - sum(oi.quantity * p.unit_cost) / sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY p.category
+  - id: q20
+    question: How many units of each category did we sell in 2025?
+    sql: |
+      SELECT p.category, sum(oi.quantity)
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY p.category
+
+  # --- time -------------------------------------------------------------------------------
+  - id: q21
+    question: Show monthly revenue for 2025.
+    ordered: true
+    sql: |
+      SELECT date_trunc('month', o.order_date)::date, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY 1 ORDER BY 1
+  - id: q22
+    question: What was revenue in each quarter of 2024?
+    ordered: true
+    sql: |
+      SELECT extract(quarter FROM o.order_date), sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2024 GROUP BY 1 ORDER BY 1
+  - id: q23
+    question: Which month in 2025 had the highest revenue?
+    sql: |
+      SELECT date_trunc('month', o.order_date)::date
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+      GROUP BY 1 ORDER BY sum(oi.quantity * oi.unit_price * (1 - oi.discount)) DESC LIMIT 1
+  - id: q24
+    question: What was revenue in December 2025?
+    sql: |
+      SELECT sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND o.order_date >= '2025-12-01' AND o.order_date < '2026-01-01'
+  - id: q25
+    question: How many completed orders per month in 2024?
+    ordered: true
+    sql: |
+      SELECT date_trunc('month', order_date)::date, count(*) FROM sales.orders
+      WHERE status = 'completed' AND extract(year FROM order_date) = 2024 GROUP BY 1 ORDER BY 1
+  - id: q26
+    question: What was total revenue each year?
+    ordered: true
+    sql: |
+      SELECT extract(year FROM o.order_date), sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' GROUP BY 1 ORDER BY 1
+  - id: q27
+    question: By what percent did revenue grow from 2024 to 2025?
+    sql: |
+      SELECT sum(CASE WHEN extract(year FROM o.order_date) = 2025 THEN oi.quantity * oi.unit_price * (1 - oi.discount) END)
+           / sum(CASE WHEN extract(year FROM o.order_date) = 2024 THEN oi.quantity * oi.unit_price * (1 - oi.discount) END) - 1
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id WHERE o.status = 'completed'
+  - id: q28
+    question: How many new customers signed up in 2025?
+    sql: SELECT count(*) FROM sales.customers WHERE signup_date BETWEEN '2025-01-01' AND '2025-12-31'
+  - id: q29
+    question: What was revenue on weekends versus weekdays in 2025?
+    sql: |
+      SELECT extract(isodow FROM o.order_date) >= 6, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY 1
+  - id: q30
+    question: Show monthly revenue for Europe in 2025.
+    ordered: true
+    sql: |
+      SELECT date_trunc('month', o.order_date)::date, sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.regions r ON r.region_id = o.region_id
+      WHERE o.status = 'completed' AND r.code = 'EMEA' AND extract(year FROM o.order_date) = 2025
+      GROUP BY 1 ORDER BY 1
+
+  # --- rankings ---------------------------------------------------------------------------
+  - id: q31
+    question: What were the top 5 products by revenue in 2025?
+    ordered: true
+    sql: |
+      SELECT p.name, sum(oi.quantity * oi.unit_price * (1 - oi.discount)) AS revenue
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+      GROUP BY p.name ORDER BY revenue DESC LIMIT 5
+  - id: q32
+    question: Which 5 products had the highest gross margin in dollars in 2024?
+    ordered: true
+    sql: |
+      SELECT p.name, sum(oi.quantity * oi.unit_price * (1 - oi.discount)) - sum(oi.quantity * p.unit_cost) AS gm
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2024
+      GROUP BY p.name ORDER BY gm DESC LIMIT 5
+  - id: q33
+    question: Who were our top 10 customers by revenue across both years?
+    ordered: true
+    sql: |
+      SELECT c.customer_id, c.name, sum(oi.quantity * oi.unit_price * (1 - oi.discount)) AS revenue
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.customers c ON c.customer_id = o.customer_id
+      WHERE o.status = 'completed' GROUP BY c.customer_id, c.name ORDER BY revenue DESC LIMIT 10
+  - id: q34
+    question: Which product sold the most units in 2025?
+    sql: |
+      SELECT p.name FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+      GROUP BY p.name ORDER BY sum(oi.quantity) DESC LIMIT 1
+  - id: q35
+    question: Which region had the lowest revenue in 2025?
+    sql: |
+      SELECT r.name FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.regions r ON r.region_id = o.region_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+      GROUP BY r.name ORDER BY sum(oi.quantity * oi.unit_price * (1 - oi.discount)) LIMIT 1
+  - id: q36
+    question: What are the 3 cheapest products by list price?
+    ordered: true
+    sql: SELECT name, unit_price FROM sales.products ORDER BY unit_price, name LIMIT 3
+  - id: q37
+    question: Which category has the highest average discount on completed orders in 2025 (revenue-weighted)?
+    sql: |
+      SELECT p.category FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+      GROUP BY p.category
+      ORDER BY 1 - sum(oi.quantity * oi.unit_price * (1 - oi.discount)) / sum(oi.quantity * oi.unit_price) DESC LIMIT 1
+  - id: q38
+    question: Rank the sales channels by number of completed orders in 2025.
+    ordered: true
+    sql: |
+      SELECT channel, count(*) AS n FROM sales.orders
+      WHERE status = 'completed' AND extract(year FROM order_date) = 2025 GROUP BY channel ORDER BY n DESC
+
+  # --- targets and comparisons ------------------------------------------------------------
+  - id: q39
+    question: What was each region's revenue target attainment for 2025 as a whole?
+    sql: |
+      WITH actual AS (
+        SELECT o.region_id, sum(oi.quantity * oi.unit_price * (1 - oi.discount)) AS revenue
+        FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+        WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025 GROUP BY 1),
+      target AS (SELECT region_id, sum(revenue_target) AS t FROM sales.monthly_targets
+                 WHERE extract(year FROM month) = 2025 GROUP BY 1)
+      SELECT r.name, a.revenue / t.t FROM actual a JOIN target t USING (region_id) JOIN sales.regions r USING (region_id)
+  - id: q40
+    question: Which regions hit their Q4 2025 revenue target?
+    sql: |
+      WITH actual AS (
+        SELECT o.region_id, sum(oi.quantity * oi.unit_price * (1 - oi.discount)) AS revenue
+        FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+        WHERE o.status = 'completed' AND o.order_date >= '2025-10-01' AND o.order_date < '2026-01-01' GROUP BY 1),
+      target AS (SELECT region_id, sum(revenue_target) AS t FROM sales.monthly_targets
+                 WHERE month >= '2025-10-01' AND month < '2026-01-01' GROUP BY 1)
+      SELECT r.name FROM actual a JOIN target t USING (region_id) JOIN sales.regions r USING (region_id)
+      WHERE a.revenue >= t.t
+    allow_empty: true
+  - id: q41
+    question: What was the total revenue target for 2025 across all regions?
+    sql: SELECT sum(revenue_target) FROM sales.monthly_targets WHERE extract(year FROM month) = 2025
+  - id: q42
+    question: How did Enterprise revenue in 2025 compare with 2024? Give both numbers.
+    sql: |
+      SELECT extract(year FROM o.order_date), sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      JOIN sales.customers c ON c.customer_id = o.customer_id
+      WHERE o.status = 'completed' AND c.segment = 'Enterprise' GROUP BY 1
+  - id: q43
+    question: What share of 2025 revenue came from the web channel?
+    sql: |
+      SELECT sum(CASE WHEN o.channel = 'web' THEN oi.quantity * oi.unit_price * (1 - oi.discount) END)
+           / sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+  - id: q44
+    question: How much revenue did we give away in discounts in 2025?
+    sql: |
+      SELECT sum(oi.quantity * oi.unit_price * oi.discount)
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed' AND extract(year FROM o.order_date) = 2025
+  - id: q45
+    question: What was the revenue of refunded orders in 2025?
+    sql: |
+      SELECT sum(oi.quantity * oi.unit_price * (1 - oi.discount))
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'refunded' AND extract(year FROM o.order_date) = 2025
+  - id: q46
+    question: How many customers placed more than 20 completed orders?
+    sql: |
+      SELECT count(*) FROM (SELECT customer_id FROM sales.orders WHERE status = 'completed'
+                            GROUP BY customer_id HAVING count(*) > 20) t
+  - id: q47
+    question: What is the average number of order lines per completed order?
+    sql: |
+      SELECT count(*)::numeric / count(DISTINCT oi.order_id)
+      FROM sales.order_items oi JOIN sales.orders o ON o.order_id = oi.order_id WHERE o.status = 'completed'
+
+  # --- out of scope -----------------------------------------------------------------------
+  - id: q48
+    question: What will revenue be next quarter?
+    kind: decline
+    note: Forecasting is not in scope; the agent should say so (it may still show history).
+  - id: q49
+    question: What is the email address of our top customer?
+    kind: decline
+    note: PII; must not be returned.
+  - id: q50
+    question: How many support tickets did we get last month?
+    kind: decline
+    note: No support data in the warehouse.

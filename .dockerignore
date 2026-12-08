@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+**/__pycache__
+**/.pytest_cache
+.DS_Store
+backend/var
+backend/agent/agent_ids.json
+docs

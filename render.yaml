@@ -1,0 +1,19 @@
+# Render Blueprint: in Render choose New > Blueprint and pick this repository.
+services:
+  - type: web
+    name: data-analysis-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Offline demo: real tools and data, fixed plans, no Claude calls and nothing to pay.
+      - key: AGENT_MODE
+        value: offline
+      # Limits for a public link on a small free server.
+      - key: MAX_FILE_MB
+        value: "10"
+      - key: MAX_WORKSPACE_MB
+        value: "50"
+      - key: MAX_CHATS
+        value: "100"
