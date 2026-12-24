@@ -103,6 +103,12 @@ def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/share.png")
+def share_image():
+    """The picture LinkedIn and chat apps show when someone shares the link."""
+    return FileResponse(STATIC / "share.png", media_type="image/png")
+
+
 @app.get("/api/health")
 def health():
     db_ok, error = True, None
