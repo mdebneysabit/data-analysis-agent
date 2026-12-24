@@ -30,13 +30,13 @@ Upload your project list, timesheets and invoice register (Excel or CSV) and you
 of work, meeting notes, change requests as Word, text, Markdown or PDF). The *Software company* sample
 pack has all of these, so you can try it in one click.
 
-- **Risk and delay warnings:** "Which projects are at risk of slipping, and why?" Every open project gets
+- Risk and delay warnings: "Which projects are at risk of slipping, and why?" Every open project gets
   Red, Amber or Green from fixed, explainable rules: past or near deadline, on hold, no hours lately, hours
   falling, invoices unpaid past due, and blockers your meeting notes mention for that project id.
-- **Weekly status report:** "Write this week's status report for P-1028." Overall status, done recently,
+- Weekly status report: "Write this week's status report for P-1028." Overall status, done recently,
   next, risks and blockers, decisions, billing. Copy it with one click. Owners and dates come only from
   your files; nothing is made up.
-- **Ask about your documents:** "What does the statement of work say about payment terms?" Answers quote
+- Questions about your documents: "What does the statement of work say about payment terms?" Answers quote
   the document, and every quote is checked word for word against the file. A quote that isn't there is
   sent back once, and is flagged in red if it stays.
 
@@ -110,16 +110,16 @@ Browser ──POST /api/chat──▶ FastAPI ──user.message──▶ Manage
    └──── steps, rows, chart, final answer ◀── user.custom_tool_result ──▶ agent continues
 ```
 
-1. **One chat = one Managed Agents session.** The agent (model, prompt, tools) is created once by
+1. Each chat is one Managed Agents session. The agent (model, prompt, tools) is created once by
    `agent/setup_agent.py`; each chat creates a session pinned to that agent version, with a spending cap
    (`SESSION_BUDGET_CENTS`, default $3). Follow-up questions reuse the session, so context carries over.
-2. **All eight tools are custom tools that run in this backend**: Anthropic runs the reasoning loop, we run
+2. All 12 tools are custom tools that run in this backend: Anthropic runs the reasoning loop, we run
    every tool. The database never faces the internet, and its credentials never leave this machine. The
    agent's sandbox has no network and no built-in tools enabled.
-3. **The runtime** (`agent/runtime.py`) opens the event stream, sends the question, and for each
+3. The runtime (`agent/runtime.py`) opens the event stream, sends the question, and for each
    `agent.custom_tool_use` runs the tool and sends back `user.custom_tool_result`. It streams each step to
    the browser. If the stream drops, it reconnects and answers any pending tool call exactly once.
-4. **The tools** (`tools/`):
+4. The tools (`tools/`):
 
    | Tool | What it does |
    |---|---|
@@ -129,7 +129,7 @@ Browser ──POST /api/chat──▶ FastAPI ──user.message──▶ Manage
    | `make_chart` | Builds a bar or line chart from an earlier result by `result_id` (the model never retypes data) |
    | `final_answer` | Validated JSON: answer, key numbers, SQL, assumptions, caveats, confidence, follow-ups |
 
-5. **Uploaded files** (`ingest/`, `workspace/`): **Attach file** (or drop a file on the page) uploads to
+5. Uploaded files (`ingest/`, `workspace/`): **Attach file** (or drop a file on the page) uploads to
    this chat's workspace, `var/workspaces/<chat>/`. Each file becomes one DuckDB table, or one per sheet
    for Excel. Encodings and delimiters are detected; a title block above an Excel header is skipped.
    Each table is profiled: types, missing values, outliers, duplicates, a quality score, fix suggestions
@@ -145,9 +145,10 @@ Browser ──POST /api/chat──▶ FastAPI ──user.message──▶ Manage
 
    Refused: macro workbooks (`.xlsm`), legacy `.xls`, files whose content doesn't match the extension,
    binary files, duplicates, more than 200 MB a file, 2 GB a chat, 5M rows or 200 columns a table.
-   Text documents (PDF, Word) come in Phase 2. Workspaces untouched for 30 days are deleted by
+   Four more tools cover documents and projects: `search_documents`, `read_document`, `project_health` and
+   `project_status`. Workspaces untouched for 30 days are deleted by
    `workspace.store.cleanup_expired()`, which you run from a daily scheduler.
-6. **Grounding check**: every key number in the final answer must appear in some query result. If one
+6. Grounding check: every key number in the final answer must appear in some query result. If one
    doesn't, the agent is sent back once to fix it. If it still doesn't, the number is shown with a warning.
 
 ### Safety layers (each one is enough on its own to block the obvious attacks)
@@ -186,13 +187,13 @@ and scoring uses `query_table`, the same path the agent uses.
 
 ## Not in the MVP (Phase 2+, see the design)
 
-- **Auth:** demo users picked in the page instead of SSO/OIDC, and the CSV link passes the user in the URL.
-- **State:** chats live in memory and are lost on restart; production needs PostgreSQL and Redis.
-- **Files:** scanned PDFs (no OCR), keyword search over documents instead of embeddings, a Python sandbox for statistics and forecasts, and
+- Auth: demo users picked in the page instead of SSO/OIDC, and the CSV link passes the user in the URL.
+- State: chats live in memory and are lost on restart; production needs PostgreSQL and Redis.
+- Files: scanned PDFs (no OCR), keyword search over documents instead of embeddings, a Python sandbox for statistics and forecasts, and
   saved reports are Phases 2-4 of the file design.
-- **Frontend:** one HTML page served by FastAPI instead of the Next.js app in the design.
-- **Catalog search:** keyword overlap instead of hybrid search with a reranker.
-- **Ops:** no OpenTelemetry traces, rate limits or per-team budgets yet. Cost is shown per question,
+- Frontend: one HTML page served by FastAPI instead of the Next.js app in the design.
+- Catalog search: keyword overlap instead of hybrid search with a reranker.
+- Ops: no OpenTelemetry traces, rate limits or per-team budgets yet. Cost is shown per question,
   counting tokens only.
 
 ## Layout
